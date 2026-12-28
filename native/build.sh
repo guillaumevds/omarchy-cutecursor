@@ -1,0 +1,29 @@
+#!/bin/bash
+# Builds the pet, once per version of its source, and prints where it is.
+# Everything it needs comes with Omarchy: base-devel and wayland.
+set -euo pipefail
+
+here=$(dirname "$(readlink -f "$0")")
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/cutecursor"
+version=$(cat "$here"/build.sh "$here"/*.[ch] "$here"/protocol/*.xml | sha256sum | cut -c1-16)
+binary="$cache/cutecursor-$version"
+
+if [[ ! -x $binary ]]; then
+  mkdir -p "$cache"
+  work=$(mktemp -d "$cache/building.XXXXXX")
+  trap 'rm -rf "${work:?}"' EXIT
+
+  for protocol in "$here"/protocol/*.xml; do
+    name=$(basename "$protocol" .xml)
+    wayland-scanner client-header "$protocol" "$work/$name.h"
+    wayland-scanner private-code "$protocol" "$work/$name.c"
+  done
+  cc -std=c17 -D_GNU_SOURCE -O2 -Wall -Wextra \
+    -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now -s \
+    -isystem "$work" -o "$work/cutecursor" "$here"/*.c "$work"/*.c -lwayland-client -lm
+
+  rm -f "${cache:?}"/cutecursor-*
+  find "$cache" -maxdepth 1 -name 'building.*' -mmin +60 -exec rm -r {} +  # left by a run that was cut short
+  mv "$work/cutecursor" "$binary"
+fi
+printf %s "$binary"

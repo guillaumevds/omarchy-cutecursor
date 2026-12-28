@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "guillaumevds.cutecursor",
+  "name": "CuteCursor",
+  "version": "1.0.0",
+  "author": "guillaumevds",
+  "description": "A playful cat, dog, panda, frog or other pet that chases your pointer, pounces on what you click and gets bored when you stop",
+  "kinds": ["service", "bar-widget"],
+  "entryPoints": { "service": "Service.qml", "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "CuteCursor",
+    "description": "Let your pet out or in, and choose the animal, its coat, size, pointer and voice",
+    "category": "Fun",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

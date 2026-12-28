@@ -1,0 +1,129 @@
+#!/bin/bash
+# Checks everything that can be checked without a desktop, all at once:
+#   tests/run            says only what matters
+#   tests/run <part>     one part, with all it says: see below for the parts
+# Needs Omarchy, and node, lua and python for the tests alone. Uses shellcheck, qmllint
+# and ruff where they are installed.
+# shellcheck disable=SC2329  # the parts are called by their names
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+
+parts=(brain parts hooks settings pointer analysis build looks drawings scripts manifest)
+strict=(-std=c17 -D_GNU_SOURCE -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Wstrict-prototypes -Wformat=2 -Werror)
+sanitized=(-g -O1 "-fsanitize=address,undefined" -fno-sanitize-recover=undefined)
+
+fail() {
+  echo "  FAILED $*"
+  exit 1
+}
+have() { command -v "$1" >/dev/null || { echo "without $1"; return 1; }; }
+
+# ------------------------------------------------------------------ the parts, each in a folder of its own, $work
+
+brain() {  # how the pet behaves
+  cc "${strict[@]}" "${sanitized[@]}" -o "$work/brain" tests/brain.c native/brain.c -lm
+  "$work/brain"
+}
+
+parts() {  # the small parts of the native program
+  cc "${strict[@]}" "${sanitized[@]}" -o "$work/parts" tests/parts.c native/{lines,paint,hyprland,run}.c -lm
+  "$work/parts"
+}
+
+hooks() { lua tests/hypr.lua; }  # what runs inside Hyprland
+
+settings() { node tests/settings.mjs; }  # settings, coats and translations
+
+pointer() { tests/pointer.sh; }  # the laser dot
+
+analysis() {  # what the compiler's analyzer makes of the native program
+  local protocol name source compiler compilers=()
+  for protocol in native/protocol/*.xml; do
+    name=$(basename "$protocol" .xml)
+    wayland-scanner client-header "$protocol" "$work/$name.h"
+  done
+  for source in native/*.c; do
+    cc "${strict[@]}" -O2 -fanalyzer -Wnull-dereference -Wlogical-op -isystem "$work" -c -o "$work/$(basename "$source").o" "$source" &
+    compilers+=("$!")
+  done
+  for compiler in "${compilers[@]}"; do wait "$compiler" || fail "see above"; done
+}
+
+build() {  # the way it is built on your machine
+  XDG_CACHE_HOME=$work native/build.sh 2>"$work/complaints" >"$work/binary"
+  [[ ! -s $work/complaints ]] || fail "it builds, but: $(<"$work/complaints")"
+  [[ -x $(<"$work/binary") ]] || fail "it printed $(<"$work/binary")"
+  [[ $(ls "$work/cutecursor") == cutecursor-* ]] || fail "it left something behind"
+}
+
+looks() {  # that every animal can be drawn, and has a face and a voice
+  local drawings animal bytes
+  bytes=$((24 * 24 * 4 * $(jq .cells tools/frames.json)))
+  for drawings in assets/*.svg.xz; do
+    animal=$(basename "$drawings" .svg.xz)
+    [[ -f assets/faces/$animal.svg ]] || fail "$animal has no face for the settings"
+    [[ -f sounds/$animal/1.wav && -f sounds/$animal/tired.wav ]] || fail "$animal has no voice"
+    XDG_CACHE_HOME=$work/$animal ./dye.sh "$animal" 24 010102=ff0000 >/dev/null &
+  done
+  wait
+  for drawings in assets/*.svg.xz; do
+    animal=$(basename "$drawings" .svg.xz)
+    [[ $(stat -c %s "$work/$animal"/cutecursor/pet-*.bgra) == "$bytes" ]] || fail "$animal does not draw"
+  done
+  for wrong in "dragon 24" "../cat 24" "cat 24x" "cat 24 010102=red" "cat 24 010102=ff0000;d"; do
+    # shellcheck disable=SC2086
+    ! XDG_CACHE_HOME=$work ./dye.sh $wrong 2>/dev/null || fail "dye.sh takes $wrong"
+  done
+}
+
+drawings() {  # that the finished drawings are what their source makes of them
+  local file
+  PYTHONDONTWRITEBYTECODE=1 python3 tools/draw.py "$work" >/dev/null
+  for file in assets/*.svg.xz; do
+    cmp <(xz -dc "$file") <(xz -dc "$work/$file") || fail "run tools/draw.py"
+  done
+  diff -r assets/faces "$work/assets/faces" || fail "run tools/draw.py"
+  diff native/frames.h "$work/native/frames.h" || fail "run tools/draw.py"
+  diff tools/frames.json "$work/tools/frames.json" || fail "run tools/draw.py"
+}
+
+scripts() {  # that the other languages are written well
+  local lint=/usr/lib/qt6/bin/qmllint
+  luac -p native/hypr.lua tests/hypr.lua
+  bash -n ./*.sh native/*.sh tests/run tests/*.sh
+  if have shellcheck; then shellcheck ./*.sh native/*.sh tests/run tests/*.sh; fi
+  if have ruff; then ruff check -q --config tools/ruff.toml tools; ruff format -q --check --config tools/ruff.toml tools; fi
+  # The shell's own types are unknown to it, so only what doesn't depend on them.
+  if have "$lint"; then
+    "$lint" --import disable --unresolved-type disable --missing-property disable --unqualified disable \
+      --type-instantiated-recursively disable --inheritance-cycle disable ./*.qml
+  fi
+}
+
+manifest() { omarchy plugin validate .; }
+
+# ------------------------------------------------------------------
+
+work=$(mktemp -d)
+trap 'rm -r "${work:?}"' EXIT
+if (($#)); then
+  [[ " ${parts[*]} " == *" $1 "* ]] || fail "there is no $1; there is ${parts[*]}"
+  "$1"
+  exit
+fi
+
+for part in "${parts[@]}"; do
+  "$0" "$part" &>"$work/$part.log" &
+  running[$!]=$part
+done
+failed=0
+for process in "${!running[@]}"; do
+  part=${running[$process]}
+  if wait "$process"; then echo "ok      $part $(grep -h "^without" "$work/$part.log" | paste -sd, || true)"
+  else
+    failed=1
+    echo "FAILED  $part"
+    sed 's/^/        /' "$work/$part.log" | tail -40
+  fi
+done
+exit "$failed"

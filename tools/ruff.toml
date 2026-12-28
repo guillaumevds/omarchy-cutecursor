@@ -1,0 +1,10 @@
+# How the Python here is formatted: ruff format tools
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "B", "I", "UP"]
+ignore = [
+  "E501",         # paths of drawings are long
+  "E731", "E741", # short names suit short drawing functions
+  "F403", "F405", # the drawing files share one vocabulary, from body.py
+]
