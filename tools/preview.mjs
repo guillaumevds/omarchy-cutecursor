@@ -1,4 +1,4 @@
-// The pictures in docs/, made from the sheets (needs rsvg-convert and xz):
+// preview.png and the pictures in docs/, made from the sheets (needs rsvg-convert and xz):
 //   node tools/preview.mjs animals out.png [accent foreground]   everyone, in a coat of its own and the theme's
 //   node tools/preview.mjs coats out.png [accent foreground]     every coat of every animal
 //   node tools/preview.mjs antics out.png [animal]               a moment of everything they do when bored

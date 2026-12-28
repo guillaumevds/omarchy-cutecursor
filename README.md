@@ -2,11 +2,11 @@
 
 A pet for your [Omarchy](https://omarchy.org) desktop. Your pointer becomes a red laser dot, and your pet does what pets do about that.
 
-![The cat chasing the laser dot and pouncing where you click](docs/demo.gif)
+![The cat chasing the laser dot and pouncing where you click](preview.gif)
 
 It can be a cat, dog, panda, frog, rabbit, fox, penguin, duck, pig, koala, monkey, raccoon or hamster.
 
-![All thirteen, sitting, talking, walking, running, pouncing, tired, asleep and in the colors of a theme](docs/animals.png)
+![All thirteen, sitting, talking, walking, running, pouncing, tired, asleep and in the colors of a theme](preview.png)
 
 - **Move**, and it walks or runs after the dot.
 - **Click**, and it pounces on what you clicked, and says something about it if you turn its voice on. The click itself goes straight through to your app.
@@ -23,7 +23,7 @@ It hides while a window is fullscreen, and after you switch workspace, until you
 omarchy plugin add https://github.com/guillaumevds/omarchy-cutecursor.git --enable
 ```
 
-Needs Omarchy 4 with Hyprland's Lua configuration. The first start takes a second or two, while it is compiled on your machine with the tools Omarchy already comes with.
+Needs Omarchy 4 with Hyprland's Lua configuration. The first start takes a second or two, while it is compiled on your machine. All it needs comes with Omarchy: `base-devel`, `wayland`, `librsvg`, `imagemagick` and `pipewire-audio`. Nothing is downloaded.
 
 To update it (the shell keeps running the old version until it restarts):
 
