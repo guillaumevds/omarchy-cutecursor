@@ -32,7 +32,10 @@ echo "puts the dot on, and gives back the pointer you had"
 echo "My 'odd' theme" | tr -d "'" >"$work/theme"
 swap laser "$root"
 check "the dot" "$(<"$work/theme")" "CuteCursor"
-diff -r "$root/cursors/CuteCursor" "$HOME/.local/share/icons/CuteCursor"
+theme="$HOME/.local/share/icons/CuteCursor"
+cmp "$root/cursors/index.theme" "$theme/index.theme"
+for name in default left_ptr arrow; do cmp "$root/cursors/default.xcursor" "$theme/cursors/$name"; done
+for name in pointer hand1 hand2; do cmp "$root/cursors/pointer.xcursor" "$theme/cursors/$name"; done
 swap laser "$root"
 swap restore
 check "the pointer" "$(<"$work/theme")" "My odd theme"

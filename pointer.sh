@@ -15,11 +15,18 @@ flock "$turn"
 
 case "${1:-}" in
 laser)
-  theme="$2/cursors/CuteCursor"
-  installed="${XDG_DATA_HOME:-$HOME/.local/share}/icons/CuteCursor"
-  if ! diff -rq "$theme" "$installed" &>/dev/null; then
-    mkdir -p "$installed"
-    cp -RT "$theme" "$installed"
+  drawn="$2/cursors"
+  theme="${XDG_DATA_HOME:-$HOME/.local/share}/icons/CuteCursor"
+  if ! { cmp -s "$drawn/index.theme" "$theme/index.theme" &&
+    cmp -s "$drawn/default.xcursor" "$theme/cursors/default" &&
+    cmp -s "$drawn/pointer.xcursor" "$theme/cursors/pointer"; }; then
+    mkdir -p "$theme/cursors"
+    # The arrow and the hand go by several names.
+    for name in left_ptr arrow; do ln -sf default "$theme/cursors/$name"; done
+    for name in hand1 hand2; do ln -sf pointer "$theme/cursors/$name"; done
+    cp "$drawn/index.theme" "$theme/index.theme"
+    cp "$drawn/default.xcursor" "$theme/cursors/default"
+    cp "$drawn/pointer.xcursor" "$theme/cursors/pointer"
   fi
 
   current=$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null | tr -d "'") || current=""

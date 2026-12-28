@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Builds the laser-dot pointer theme in cursors/CuteCursor (needs rsvg-convert, magick).
+"""Draws the laser-dot pointer theme in cursors/ (needs rsvg-convert, magick).
 
 Only the arrow and the hand become a dot. Every other shape (text, resize, grab...)
-is inherited from Adwaita, so those keep telling you what they tell you.
+is inherited from Adwaita, so those keep telling you what they tell you. pointer.sh
+puts the theme in place.
 """
 
 import os
@@ -11,7 +12,7 @@ import struct
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = f"{ROOT}/cursors/CuteCursor"
+OUT = f"{ROOT}/cursors"
 SIZES = (24, 32, 48, 72)
 
 THEME = """\
@@ -35,8 +36,7 @@ RING = """
 <circle cx="12" cy="12" r="8" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="2.6"/>
 <circle cx="12" cy="12" r="8" fill="none" stroke="#f3142b" stroke-width="1.5"/>"""
 
-# Copies rather than links, which a plugin may not contain.
-SHAPES = {("default", "left_ptr", "arrow"): DOT, ("pointer", "hand1", "hand2"): RING + DOT}
+SHAPES = {"default": DOT, "pointer": RING + DOT}
 
 
 def pipe(data, *command):
@@ -68,14 +68,12 @@ def cursor(shape):
 
 def main():
     shutil.rmtree(OUT, ignore_errors=True)
-    os.makedirs(f"{OUT}/cursors")
+    os.makedirs(OUT)
     with open(f"{OUT}/index.theme", "w") as theme:
         theme.write(THEME)
-    for names, shape in SHAPES.items():
-        data = cursor(shape)
-        for name in names:
-            with open(f"{OUT}/cursors/{name}", "wb") as file:
-                file.write(data)
+    for name, shape in SHAPES.items():
+        with open(f"{OUT}/{name}.xcursor", "wb") as file:
+            file.write(cursor(shape))
 
 
 main()
