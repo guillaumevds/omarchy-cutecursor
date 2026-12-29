@@ -115,6 +115,10 @@ static void opens_sheets(void) {
   sheet_tidy(&sheet);
   CHECK(sheet_open(&sheet, file, 16), "refused another");
   close(fd);
+  char other[sizeof file + 4];
+  snprintf(other, sizeof other, "%s.no", file);
+  CHECK(symlink(file, other) == 0 && !sheet_open(&sheet, other, 16) && unlink(other) == 0, "followed a link");
+  CHECK(mkfifo(other, 0600) == 0 && !sheet_open(&sheet, other, 16) && unlink(other) == 0, "took a pipe");
   unlink(file);
 }
 

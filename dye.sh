@@ -15,6 +15,7 @@ fail() {
 }
 
 here=$(dirname "$(readlink -f "$0")")
+source "$here/own.sh"
 animal=${1:-} pixels=${2:-}
 [[ $animal =~ ^[a-z]+$ && -f $here/assets/$animal.svg.xz ]] || fail "no such animal: $animal"
 [[ $pixels =~ ^[1-9][0-9]{1,3}$ ]] || fail "not a size: $pixels"
@@ -29,8 +30,9 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}/cutecursor"
 look=$({ cat "$0" "$drawings"; echo "$pixels $swaps"; } | sha256sum | cut -c1-16)
 sheet="$cache/pet-$look.bgra"
 
-if [[ ! -s $sheet ]]; then
-  mkdir -p "$cache"
+own_folder "$cache"
+chmod 700 "$cache"
+if ! { own_file "$sheet" && [[ -s $sheet ]]; }; then
   find "$cache" -maxdepth 1 -name 'drawing.*' -mmin +60 -delete  # left by a run that was cut short
   new=$(mktemp "$cache/drawing.XXXXXX")
   trap 'rm -f "$new"' EXIT
@@ -39,6 +41,6 @@ if [[ ! -s $sheet ]]; then
     magick png:- \( +clone -background black -alpha remove \) +swap -compose copy-alpha -composite \
       -crop "${pixels}x$pixels" +repage -depth 8 bgra:"$new"
   rm -f "${cache:?}"/pet-*.bgra
-  mv "$new" "$sheet"
+  mv -fT "$new" "$sheet"
 fi
 printf %s "$sheet"

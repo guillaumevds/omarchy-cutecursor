@@ -10,36 +10,56 @@ remembered="$state/previous-pointer"
 size=${HYPRCURSOR_SIZE:-${XCURSOR_SIZE:-24}}
 
 # One at a time: a new pet may come as the last one is still leaving.
-exec {turn}>"${XDG_RUNTIME_DIR:?}/cutecursor.lock"
+lock="${XDG_RUNTIME_DIR:?}/cutecursor.lock"
+[[ ! -L $lock ]] || rm "$lock"
+exec {turn}<>"$lock"
 flock "$turn"
+
+# Each drawing, and the other names it goes by.
+declare -A names=([default]="left_ptr arrow" [pointer]="hand1 hand2")
+
+in_place() {  # whether the laser dot is installed, and as it should be
+  local shape name
+  cmp -s "$drawn/index.theme" "$index" || return
+  for shape in "${!names[@]}"; do
+    own_file "$theme/cursors/$shape" && cmp -s "$drawn/$shape.xcursor" "$theme/cursors/$shape" || return
+    for name in ${names[$shape]}; do [[ $theme/cursors/$name -ef $theme/cursors/$shape ]] || return; done
+  done
+}
 
 case "${1:-}" in
 laser)
+  source "$2/own.sh"
   drawn="$2/cursors"
   theme="${XDG_DATA_HOME:-$HOME/.local/share}/icons/CuteCursor"
-  if ! { cmp -s "$drawn/index.theme" "$theme/index.theme" &&
-    cmp -s "$drawn/default.xcursor" "$theme/cursors/default" &&
-    cmp -s "$drawn/pointer.xcursor" "$theme/cursors/pointer"; }; then
-    mkdir -p "$theme/cursors"
-    # The arrow and the hand go by several names.
-    for name in left_ptr arrow; do ln -sf default "$theme/cursors/$name"; done
-    for name in hand1 hand2; do ln -sf pointer "$theme/cursors/$name"; done
-    cp "$drawn/index.theme" "$theme/index.theme"
-    cp "$drawn/default.xcursor" "$theme/cursors/default"
-    cp "$drawn/pointer.xcursor" "$theme/cursors/pointer"
+  own_folder "$theme"
+  own_folder "$theme/cursors"
+  index="$theme/index.theme"
+  if [[ -e $index || -L $index ]] && ! { own_file "$index" && grep -q "CuteCursor's pets" "$index"; }; then
+    echo "$theme is another theme of that name, so it is left alone" >&2
+    exit 1
+  fi
+  if ! in_place; then
+    find "$theme" -name 'new.*' -type f -delete  # left by a run that was cut short
+    put "$index" <"$drawn/index.theme"
+    for shape in "${!names[@]}"; do
+      put "$theme/cursors/$shape" <"$drawn/$shape.xcursor"
+      for name in ${names[$shape]}; do ln -sfT "$shape" "$theme/cursors/$name"; done
+    done
   fi
 
   current=$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null | tr -d "'") || current=""
-  if [[ $current != CuteCursor || ! -f $remembered ]]; then
+  own_folder "$state"
+  if [[ $current != CuteCursor ]] || ! own_file "$remembered"; then
     [[ $current == CuteCursor ]] && current=""
-    mkdir -p "$state"
-    printf '%s\n' "${HYPRCURSOR_THEME:-${XCURSOR_THEME:-${current:-default}}}" >"$remembered"
+    printf '%s\n' "${HYPRCURSOR_THEME:-${XCURSOR_THEME:-${current:-default}}}" | put "$remembered"
   fi
   hyprctl setcursor CuteCursor "$size" >/dev/null
   ;;
 restore)
-  [[ -f $remembered ]] || exit 0  # it isn't ours to undo
-  previous=$(<"$remembered")
+  # Without own.sh: the plugin may be gone by now.
+  [[ ! -L $state && ! -L $remembered && -f $remembered && -O $remembered ]] || exit 0  # it isn't ours to undo
+  IFS= read -r previous <"$remembered" || true
   hyprctl setcursor "${previous:-default}" "$size" >/dev/null
   rm -f "$remembered"
   rmdir --ignore-fail-on-non-empty "$state"

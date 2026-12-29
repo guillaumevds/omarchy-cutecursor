@@ -113,11 +113,13 @@ And this is all it changes:
 | `~/.cache/cutecursor`, the compiled pet and its drawings: 4 MB, or up to 19 MB for a large pet, times the square of your display scale | Until you delete it; it is made again when needed |
 | Its settings, in Omarchy's `shell.json` | Until you remove the plugin |
 
+In those folders it only trusts files of its own. It writes nothing through a link it finds there, nor into a folder that isn't yours, and before every start it checks that the compiled pet is still the one that was built.
+
 What it changes while it is out it puts back however it ends, also when it crashes, or the shell does, or you remove the plugin. Should even that fail, its hooks notice within 5 seconds that it is gone, and remove themselves.
 
 ## How it works
 
-`Service.qml` starts and stops the pet and passes on the settings, which `Settings.js` keeps sensible. `BarWidget.qml` is the icon in the bar and the card with settings. `Coats.js` has the colors: every animal is drawn once, in placeholder colors, and `dye.sh` swaps those for a coat and turns the result into pixels. `pointer.sh` puts the laser dot on, and gives you back the pointer you had.
+`Service.qml` starts and stops the pet and passes on the settings, which `Settings.js` keeps sensible. `BarWidget.qml` is the icon in the bar and the card with settings. `Coats.js` has the colors: every animal is drawn once, in placeholder colors, and `dye.sh` swaps those for a coat and turns the result into pixels. `pointer.sh` puts the laser dot on, and gives you back the pointer you had. `own.sh` keeps the scripts to files of their own.
 
 `native/` is the pet itself, in C. `build.sh` compiles it on your machine, once per version.
 

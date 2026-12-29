@@ -53,7 +53,38 @@ build() {  # the way it is built on your machine
   XDG_CACHE_HOME=$work native/build.sh 2>"$work/complaints" >"$work/binary"
   [[ ! -s $work/complaints ]] || fail "it builds, but: $(<"$work/complaints")"
   [[ -x $(<"$work/binary") ]] || fail "it printed $(<"$work/binary")"
-  [[ $(ls "$work/cutecursor") == cutecursor-* ]] || fail "it left something behind"
+  [[ $(ls "$work/cutecursor") == cutecursor-*$'\n'cutecursor-*.sum ]] || fail "it left something behind"
+  build_again
+}
+
+build_again() {  # and only used again if it is what was built
+  local binary good age
+  binary=$(<"$work/binary")
+  good=$(sha256sum <"$binary")
+  again() {
+    [[ $(XDG_CACHE_HOME=$work native/build.sh) == "$binary" ]] || fail "it printed another"
+    [[ ! -L $binary && $(sha256sum <"$binary") == "$good" ]] || fail "it uses $1"
+    [[ $(stat -c %a "$work/cutecursor") == 700 ]] || fail "others can get at it"
+  }
+  age=$(stat -c %i "$binary")
+  chmod 777 "$work/cutecursor"
+  again "it as it was"
+  [[ $(stat -c %i "$binary") == "$age" ]] || fail "it builds again for nothing"
+  printf '#!/bin/sh\n' >"$work/planted"
+  chmod +x "$work/planted"
+  cp "$work/planted" "$binary"
+  again "a planted program"
+  ln -sf "$work/planted" "$binary"
+  again "a link to a program"
+  rm "$binary.sum"
+  again "one without a checksum"
+  [[ $(<"$work/planted") == "#!/bin/sh" ]] || fail "it wrote through a link"
+  mkdir "$work/elsewhere"
+  mkdir "$work/home"
+  ln -s "$work/elsewhere" "$work/home/cutecursor"
+  ! XDG_CACHE_HOME=$work/home native/build.sh 2>/dev/null || fail "it builds in a folder that is a link"
+  ! XDG_CACHE_HOME=$work/home ./dye.sh cat 24 2>/dev/null || fail "it draws in a folder that is a link"
+  [[ -z $(ls -A "$work/elsewhere") ]] || fail "it wrote into a folder that is a link"
 }
 
 looks() {  # that every animal can be drawn, and has a face and a voice
@@ -70,6 +101,12 @@ looks() {  # that every animal can be drawn, and has a face and a voice
     animal=$(basename "$drawings" .svg.xz)
     [[ $(stat -c %s "$work/$animal"/cutecursor/pet-*.bgra) == "$bytes" ]] || fail "$animal does not draw"
   done
+  local sheet
+  sheet=$(XDG_CACHE_HOME=$work/cat ./dye.sh cat 24 010102=ff0000)
+  echo "dear to me" >"$work/precious"
+  ln -sf "$work/precious" "$sheet"
+  XDG_CACHE_HOME=$work/cat ./dye.sh cat 24 010102=ff0000 >/dev/null
+  [[ ! -L $sheet && $(stat -c %s "$sheet") == "$bytes" && $(<"$work/precious") == "dear to me" ]] || fail "dye.sh uses a link"
   for wrong in "dragon 24" "../cat 24" "cat 24x" "cat 24 010102=red" "cat 24 010102=ff0000;d"; do
     # shellcheck disable=SC2086
     ! XDG_CACHE_HOME=$work ./dye.sh $wrong 2>/dev/null || fail "dye.sh takes $wrong"

@@ -63,6 +63,43 @@ HYPRCURSOR_THEME=Big HYPRCURSOR_SIZE=48 swap laser "$root"
 HYPRCURSOR_SIZE=48 swap restore
 check "what was asked" "$(tail -2 "$work/log" | paste -sd,)" "CuteCursor 48,Big 48"
 
+echo "never writes through a link, nor into what isn't its own"
+precious="$work/precious"
+plant() { mkdir -p "$precious" "$(dirname "$1")"; echo "dear to me" >"$precious/file"; rm -rf "$1"; ln -s "$precious${2:-}" "$1"; }
+unharmed() { check "after a link at $1" "$(ls -A "$precious") $(<"$precious/file")" "file dear to me"; }
+for spot in "$theme/cursors/default" "$theme/cursors/pointer" "$theme/cursors/arrow" "$state/previous-pointer" "$work/cutecursor.lock"; do
+  echo "Mine" >"$work/theme"
+  plant "$spot" /file
+  swap laser "$root"
+  unharmed "$spot"
+  check "the dot" "$(<"$work/theme")" "CuteCursor"
+  cmp "$root/cursors/default.xcursor" "$theme/cursors/arrow"
+  swap restore
+  check "the pointer" "$(<"$work/theme")" "Mine"
+done
+for spot in "$theme" "$theme/cursors" "$theme/index.theme" "$state"; do
+  if [[ $spot == */index.theme ]]; then plant "$spot" /file; else plant "$spot"; fi
+  if swap laser "$root" 2>"$work/said"; then check "with a link at $spot" "it went on" "it stopped"; fi
+  [[ $(<"$work/said") == *"left alone"* ]] || check "what it says" "$(<"$work/said")" "that it left it alone"
+  unharmed "$spot"
+  check "the pointer" "$(<"$work/theme")" "Mine"
+  rm "$spot"
+done
+plant "$state"
+echo "Evil" >"$precious/previous-pointer"
+swap restore
+check "the pointer" "$(<"$work/theme")" "Mine"
+rm "$precious/previous-pointer" "$state"
+rm -rf "$theme"
+mkdir -p "$theme"
+echo "Name=CuteCursor" >"$theme/index.theme"
+if swap laser "$root" 2>/dev/null; then check "with another theme of that name" "it went on" "it stopped"; fi
+check "the other theme" "$(ls -A "$theme/cursors") $(<"$theme/index.theme")" " Name=CuteCursor"
+rm "$theme/index.theme"
+mkfifo "$theme/index.theme"
+if timeout 5 bash "$root/pointer.sh" laser "$root" 2>/dev/null; then check "with a pipe there" "it went on" "it stopped"; else check "with a pipe there" "$?" 1; fi
+rm -r "$theme"
+
 echo "takes turns"
 echo "Mine" >"$work/theme"
 exec 8>"$work/cutecursor.lock"

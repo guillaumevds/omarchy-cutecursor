@@ -1,15 +1,22 @@
 #!/bin/bash
 # Builds the pet, once per version of its source, and prints where it is.
+# It is only used again if it is still the very file that was built here.
 # Everything it needs comes with Omarchy: base-devel and wayland.
 set -euo pipefail
 
 here=$(dirname "$(readlink -f "$0")")
+# shellcheck source=own.sh
+source "$here/../own.sh"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/cutecursor"
 version=$(cat "$here"/build.sh "$here"/*.[ch] "$here"/protocol/*.xml | sha256sum | cut -c1-16)
 binary="$cache/cutecursor-$version"
 
-if [[ ! -x $binary ]]; then
-  mkdir -p "$cache"
+checksum() { sha256sum <"$1" | cut -d' ' -f1; }
+as_built() { own_file "$binary" && own_file "$binary.sum" && [[ -x $binary && $(checksum "$binary") == "$(<"$binary.sum")" ]]; }
+
+own_folder "$cache"
+chmod 700 "$cache"
+if ! as_built; then
   work=$(mktemp -d "$cache/building.XXXXXX")
   trap 'rm -rf "${work:?}"' EXIT
 
@@ -24,6 +31,8 @@ if [[ ! -x $binary ]]; then
 
   rm -f "${cache:?}"/cutecursor-*
   find "$cache" -maxdepth 1 -name 'building.*' -mmin +60 -exec rm -r {} +  # left by a run that was cut short
-  mv "$work/cutecursor" "$binary"
+  checksum "$work/cutecursor" >"$work/sum"
+  mv -fT "$work/sum" "$binary.sum"
+  mv -fT "$work/cutecursor" "$binary"
 fi
 printf %s "$binary"
