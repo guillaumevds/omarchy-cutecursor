@@ -27,14 +27,12 @@ done
 swaps+="s/#=/#/g"
 
 drawings="$here/assets/$animal.svg.xz"
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/cutecursor"
+own_cache
 look=$({ cat "$0" "$drawings"; echo "$pixels $swaps"; } | sha256sum | cut -c1-16)
 sheet="$cache/pet-$look.bgra"
 
-own_folder "$cache"
-chmod 700 "$cache"
 if ! { own_file "$sheet" && [[ -s $sheet ]]; }; then
-  find "$cache" -maxdepth 1 -name 'drawing.*' -mmin +60 -delete  # left by a run that was cut short
+  find "$cache" -maxdepth 1 -type f -name 'drawing.??????' -mmin +60 -delete  # left by a run that was cut short
   new=$(mktemp "$cache/drawing.XXXXXX")
   trap 'rm -f "$new"' EXIT
   # Wayland wants see-through pixels already darkened: the animal over black, with its own alpha.
@@ -42,6 +40,6 @@ if ! { own_file "$sheet" && [[ -s $sheet ]]; }; then
     magick png:- \( +clone -background black -alpha remove \) +swap -compose copy-alpha -composite \
       -crop "${pixels}x$pixels" +repage -depth 8 bgra:- >"$new"
   mv -fT "$new" "$sheet"
-  find "$cache" -maxdepth 1 -name 'pet-*.bgra' ! -type d ! -name "pet-$look.bgra" -delete
+  find "$cache" -maxdepth 1 -type f -regex '.*/pet-[0-9a-f]+\.bgra' ! -name "pet-$look.bgra" -delete
 fi
 printf %s "$sheet"

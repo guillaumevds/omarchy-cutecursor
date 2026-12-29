@@ -38,7 +38,7 @@
 
 static const char *folder;         // the plugin's
 static char hooks[4 * PATH_MAX];   // hypr.lua in it, as a Lua string
-static char pointer_script[8192];  // pointer.sh in it
+static char pointer_script[16384]; // pointer.sh in it, with own.sh before it
 
 static Pet pet;
 static Sheet sheet;
@@ -94,17 +94,25 @@ static bool tell_hyprland(void) {
 
 // ---------------------------------------------------------------- the laser dot
 
-// pointer.sh is kept in memory: when the plugin is removed it may be gone from the
-// disk by the time the dot has to go too.
+// Kept in memory: when the plugin is removed the scripts may be gone from the disk by
+// the time the dot has to go too.
 static void load_pointer_script(void) {
-  char file[PATH_MAX];
-  snprintf(file, sizeof file, "%s/pointer.sh", folder);
-  int fd = open(file, O_RDONLY | O_CLOEXEC);
-  ssize_t n = fd < 0 ? -1 : read(fd, pointer_script, sizeof pointer_script);
-  if (fd >= 0) close(fd);
-  if (n > 0 && (size_t)n < sizeof pointer_script) return;
-  fprintf(stderr, "cannot read %s\n", file);
-  pointer_script[0] = 0;
+  static const char *const scripts[] = { "own.sh", "pointer.sh" };
+  size_t length = 0;
+  for (int i = 0; i < 2; i++) {
+    char file[PATH_MAX];
+    snprintf(file, sizeof file, "%s/%s", folder, scripts[i]);
+    int fd = open(file, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, pointer_script + length, sizeof pointer_script - length);
+    if (fd >= 0) close(fd);
+    if (n <= 0 || (size_t)n >= sizeof pointer_script - length) {
+      fprintf(stderr, "cannot read %s\n", file);
+      pointer_script[0] = 0;
+      return;
+    }
+    length += (size_t)n;
+  }
+  pointer_script[length] = 0;
 }
 
 // Swaps the arrow for a pet's dot, or back. One at a time, so the last word counts.
@@ -271,6 +279,8 @@ static void post_doorman(void) {
 
 int main(int argc, char **argv) {
   char file[PATH_MAX];
+  closefrom(3);                      // build.sh has the program itself open
+  prctl(PR_SET_NAME, "cutecursor");  // what hypr.lua and pointer.sh look for to know we are still there
   if (argc != 2) {
     fprintf(stderr, "usage: cutecursor <plugin folder>\n");
     return 2;
@@ -289,7 +299,6 @@ int main(int argc, char **argv) {
   sigaction(SIGINT, &stop, NULL);
   signal(SIGCHLD, SIG_IGN);
   signal(SIGPIPE, SIG_IGN);
-  prctl(PR_SET_NAME, "cutecursor");  // what hypr.lua looks for to know we are still there
   srand((unsigned)time(NULL) ^ (unsigned)getpid());
 
   if (!screen_open()) return 1;

@@ -4,9 +4,9 @@ set -euo pipefail
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
 work=$(mktemp -d)
 mkdir "$work/bin" "$work/desk"
-export PATH="$work/bin:$PATH" DESK="$work/desk" HOME="$work/home" XDG_RUNTIME_DIR="$work"
+export PATH="$work/bin:$PATH" DESK="$work/desk" HOME="$work/home" XDG_RUNTIME_DIR="$work" HYPRLAND_INSTANCE_SIGNATURE=one
 unset XDG_DATA_HOME XDG_STATE_HOME HYPRCURSOR_THEME XCURSOR_THEME HYPRCURSOR_SIZE XCURSOR_SIZE
-state="$HOME/.local/state/cutecursor"
+remembered="$work/cutecursor-one.pointer"
 
 # The desk has what Hyprland shows, what the desktop settings say, whether Hyprland
 # keeps those up to date, and whether it is there at all.
@@ -44,7 +44,7 @@ two=$!
 trap 'kill "$one" "$two" 2>/dev/null || true; rm -r "${work:?}"' EXIT
 
 desk() { touch "$DESK/hyprland"; echo true >"$DESK/synced"; echo "$*" | tee "$DESK/shown" >"$DESK/settings"; }
-swap() { bash -c "$(<"$root/pointer.sh")" pointer.sh "$1" "$root" "${2:-$one}"; }  # the way native/main.c does
+swap() { bash -c "$(cat "$root/own.sh" "$root/pointer.sh")" pointer.sh "$1" "$root" "${2:-$one}"; }  # the way native/main.c does
 check() {
   [[ $2 == "$3" ]] && return
   echo "  FAILED $1: $2, not $3"
@@ -63,7 +63,7 @@ for name in pointer hand1 hand2; do cmp "$root/cursors/pointer.xcursor" "$theme/
 swap laser
 swap restore
 shows "the pointer" "My odd theme 32"
-[[ ! -e $state ]] || check "what is left" "$(ls -A "$state")" "nothing"
+[[ ! -e $remembered ]] || check "what is left" "$(<"$remembered")" "nothing"
 
 echo "touches nothing that isn't its own"
 desk "Another 24"
@@ -73,7 +73,7 @@ swap laser
 desk "Chosen meanwhile 40"
 swap restore
 shows "the pointer" "Chosen meanwhile 40"
-[[ ! -e $state ]] || check "what is left" "$(ls -A "$state")" "nothing"
+[[ ! -e $remembered ]] || check "what is left" "$(<"$remembered")" "nothing"
 
 echo "keeps the pointer you had when the last pet never got to give it back"
 desk "Another 24"
@@ -82,11 +82,6 @@ swap laser
 swap restore
 shows "the pointer" "Another 24"
 swap laser 1
-swap restore
-shows "the pointer" "Another 24"
-swap laser 1
-echo "Another" >"$state/previous-pointer"  # as version 1.0.0 left it
-swap laser
 swap restore
 shows "the pointer" "Another 24"
 
@@ -102,6 +97,16 @@ swap restore "$two"
 shows "the dot" "CuteCursor 24"
 swap restore "$one"
 shows "the pointer" "Another 24"
+
+echo "keeps two desktops apart"
+swap laser
+echo "Other 32" | tee "$DESK/shown" >"$DESK/settings"
+HYPRLAND_INSTANCE_SIGNATURE=two swap laser "$two"
+swap restore
+shows "the pointer of the one" "Another 24"
+echo "CuteCursor 32" | tee "$DESK/shown" >"$DESK/settings"
+HYPRLAND_INSTANCE_SIGNATURE=two swap restore "$two"
+shows "the pointer of the other" "Other 32"
 
 echo "never remembers the dot itself"
 desk "CuteCursor 24"
@@ -144,46 +149,9 @@ rm "$DESK/stuck"
 swap restore
 shows "the pointer" "Mine 30"
 
-echo "never writes through a link, nor into what isn't its own"
-precious="$work/precious"
-plant() { mkdir -p "$precious" "$(dirname "$1")"; echo "dear to me" >"$precious/file"; rm -rf "$1"; ln -s "$precious${2:-}" "$1"; }
-unharmed() { check "after a link at $1" "$(ls -A "$precious") $(<"$precious/file")" "file dear to me"; }
-for spot in "$theme/cursors/default" "$theme/cursors/pointer" "$theme/cursors/arrow" "$state/previous-pointer" "$work/cutecursor.lock"; do
-  desk "Mine 24"
-  plant "$spot" /file
-  swap laser
-  unharmed "$spot"
-  shows "the dot" "CuteCursor 24"
-  cmp "$root/cursors/default.xcursor" "$theme/cursors/arrow"
-  swap restore
-  shows "the pointer" "Mine 24"
-done
-for spot in "$theme" "$theme/cursors" "$theme/index.theme" "$state"; do
-  if [[ $spot == */index.theme ]]; then plant "$spot" /file; else plant "$spot"; fi
-  if swap laser 2>"$work/said"; then check "with a link at $spot" "it went on" "it stopped"; fi
-  [[ $(<"$work/said") == *"left alone"* ]] || check "what it says" "$(<"$work/said")" "that it left it alone"
-  unharmed "$spot"
-  shows "the pointer" "Mine 24"
-  rm "$spot"
-done
-plant "$state"
-echo "Evil" >"$precious/previous-pointer"
-swap restore
-shows "the pointer" "Mine 24"
-rm "$precious/previous-pointer" "$state"
-rm -rf "$theme"
-mkdir -p "$theme"
-echo "Name=CuteCursor" >"$theme/index.theme"
-if swap laser 2>/dev/null; then check "with another theme of that name" "it went on" "it stopped"; fi
-check "the other theme" "$(ls -A "$theme/cursors") $(<"$theme/index.theme")" " Name=CuteCursor"
-rm "$theme/index.theme"
-mkfifo "$theme/index.theme"
-if timeout 5 bash "$root/pointer.sh" laser "$root" "$one" 2>/dev/null; then check "with a pipe there" "it went on" "it stopped"; else check "with a pipe there" "$?" 1; fi
-rm -r "$theme"
-
 echo "takes turns"
 desk "Mine 24"
-exec 8>"$work/cutecursor.lock"
+exec 8>"$work/cutecursor-one.lock"
 flock 8
 swap laser 8>&- &
 waiting=$!

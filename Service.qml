@@ -78,14 +78,10 @@ Item {
   Process {
     id: builder
     command: [root.here + "/native/build.sh"]
-    stdout: StdioCollector { id: built }
     stderr: StdioCollector { id: complaints }
     onExited: function(code) {
       if (code !== 0) root.fail("could not build it: " + complaints.text)
-      else if (root.wanted) {
-        pet.command = [built.text, root.here]
-        pet.running = true
-      }
+      else if (root.wanted) pet.running = true
     }
   }
 
@@ -93,6 +89,7 @@ Item {
     id: pet
     property bool dismissed: false
     property string lastWords: ""
+    command: [root.here + "/native/build.sh", "start", root.here]
     stdinEnabled: true
     onStarted: {
       lastWords = ""

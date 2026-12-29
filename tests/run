@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 
-parts=(brain parts hooks settings pointer analysis build looks drawings scripts manifest)
+parts=(brain parts hooks settings own pointer analysis build looks drawings scripts manifest)
 strict=(-std=c17 -D_GNU_SOURCE -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Wstrict-prototypes -Wformat=2 -Werror)
 sanitized=(-g -O1 "-fsanitize=address,undefined" -fno-sanitize-recover=undefined)
 
@@ -34,6 +34,8 @@ hooks() { lua tests/hypr.lua; }  # what runs inside Hyprland
 
 settings() { node tests/settings.mjs; }  # settings, coats and translations
 
+own() { tests/own.sh; }  # that it keeps to files of its own
+
 pointer() { tests/pointer.sh; }  # the laser dot
 
 analysis() {  # what the compiler's analyzer makes of the native program
@@ -49,44 +51,26 @@ analysis() {  # what the compiler's analyzer makes of the native program
   for compiler in "${compilers[@]}"; do wait "$compiler" || fail "see above"; done
 }
 
-build() {  # the way it is built on your machine
-  XDG_CACHE_HOME=$work native/build.sh 2>"$work/complaints" >"$work/binary"
-  [[ ! -s $work/complaints ]] || fail "it builds, but: $(<"$work/complaints")"
-  [[ -x $(<"$work/binary") ]] || fail "it printed $(<"$work/binary")"
-  [[ $(ls "$work/cutecursor") == cutecursor-*$'\n'cutecursor-*.sum ]] || fail "it left something behind"
-  build_again
-}
-
-build_again() {  # and only used again if it is what was built
-  local binary good age
-  binary=$(<"$work/binary")
-  good=$(sha256sum <"$binary")
+build() {  # the way it is built on your machine, and once is enough
+  local cache=$work/omarchy-cutecursor binary good age
   again() {
-    [[ $(XDG_CACHE_HOME=$work native/build.sh) == "$binary" ]] || fail "it printed another"
-    [[ ! -L $binary && $(sha256sum <"$binary") == "$good" ]] || fail "it uses $1"
-    [[ $(stat -c %a "$work/cutecursor") == 700 ]] || fail "others can get at it"
+    XDG_CACHE_HOME=$work native/build.sh &>"$work/complaints" || fail "it does not build with $1: $(<"$work/complaints")"
+    [[ ! -s $work/complaints ]] || fail "it builds, but: $(<"$work/complaints")"
+    [[ $(ls -A "$cache") == CACHEDIR.TAG$'\n'cutecursor-*$'\n'cutecursor-*.sum ]] || fail "it left something behind: $(ls -A "$cache")"
+    [[ $(stat -c %a "$cache") == 700 ]] || fail "others can get at it"
   }
+  again "nothing there"
+  binary=$(ls "$cache"/cutecursor-*[0-9a-f])
+  good=$(sha256sum <"$binary")
   age=$(stat -c %i "$binary")
-  chmod 777 "$work/cutecursor"
-  again "it as it was"
+  chmod 777 "$cache"
+  again "it there already"
   [[ $(stat -c %i "$binary") == "$age" ]] || fail "it builds again for nothing"
-  printf '#!/bin/sh\n' >"$work/planted"
-  chmod +x "$work/planted"
-  cp "$work/planted" "$binary"
-  again "a planted program"
-  ln -sf "$work/planted" "$binary"
-  again "a link to a program"
-  rm "$binary.sum"
-  touch "$work/cutecursor/cutecursor-older" "$work/cutecursor/cutecursor-older.sum"
-  again "one without a checksum"
-  [[ ! -e $work/cutecursor/cutecursor-older && ! -e $work/cutecursor/cutecursor-older.sum ]] || fail "it keeps older versions"
-  [[ $(<"$work/planted") == "#!/bin/sh" ]] || fail "it wrote through a link"
-  mkdir "$work/elsewhere"
-  mkdir "$work/home"
-  ln -s "$work/elsewhere" "$work/home/cutecursor"
-  ! XDG_CACHE_HOME=$work/home native/build.sh 2>/dev/null || fail "it builds in a folder that is a link"
-  ! XDG_CACHE_HOME=$work/home ./dye.sh cat 24 2>/dev/null || fail "it draws in a folder that is a link"
-  [[ -z $(ls -A "$work/elsewhere") ]] || fail "it wrote into a folder that is a link"
+  for planted in "cp /bin/true" "ln -sf /bin/true"; do
+    $planted "$binary"
+    again "another program there"
+    [[ ! -L $binary && $(sha256sum <"$binary") == "$good" ]] || fail "it keeps another program"
+  done
 }
 
 looks() {  # that every animal can be drawn, and has a face and a voice
@@ -101,11 +85,11 @@ looks() {  # that every animal can be drawn, and has a face and a voice
   wait
   for drawings in assets/*.svg.xz; do
     animal=$(basename "$drawings" .svg.xz)
-    [[ $(stat -c %s "$work/$animal"/cutecursor/pet-*.bgra) == "$bytes" ]] || fail "$animal does not draw"
+    [[ $(stat -c %s "$work/$animal"/omarchy-cutecursor/pet-*.bgra) == "$bytes" ]] || fail "$animal does not draw"
   done
   local sheet
   sheet=$(XDG_CACHE_HOME=$work/cat ./dye.sh cat 24 010102=ff0000)
-  [[ $(ls "$work/cat/cutecursor") == "$(basename "$sheet")" ]] || fail "dye.sh keeps older drawings"
+  [[ $(ls "$work/cat/omarchy-cutecursor") == CACHEDIR.TAG$'\n'"$(basename "$sheet")" ]] || fail "dye.sh keeps older drawings"
   echo "dear to me" >"$work/precious"
   ln -sf "$work/precious" "$sheet"
   XDG_CACHE_HOME=$work/cat ./dye.sh cat 24 010102=ff0000 >/dev/null

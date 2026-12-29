@@ -13,7 +13,7 @@ bool sheet_open(Sheet *sheet, const char *file, int cell) {
   int fd = open(file, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
   if (fd < 0) return false;
   struct stat info;
-  bool fits = fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && (size_t)info.st_size == bytes;
+  bool fits = fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_uid == getuid() && (size_t)info.st_size == bytes;
   // Mapped rather than read: only the drawings in use take up any memory.
   void *pixels = fits ? mmap(NULL, bytes, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
   close(fd);

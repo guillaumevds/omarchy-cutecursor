@@ -41,7 +41,7 @@ To remove it:
 omarchy plugin remove guillaumevds.cutecursor
 ```
 
-Removing it gives you back the pointer you had. It leaves two folders you can delete: `~/.local/share/icons/CuteCursor` and `~/.cache/cutecursor`.
+Removing it gives you back the pointer you had. It leaves two folders you can delete: `~/.local/share/icons/CuteCursor` and `~/.cache/omarchy-cutecursor`. The very first version used `~/.cache/cutecursor`, which can go too.
 
 ## Settings
 
@@ -92,7 +92,7 @@ Your pet is a program of about 60 KB, drawing in a window just big enough for it
 | Awake and bored | 0.1% | under 1 MB |
 | Asleep | 0.02% | under 1 MB |
 
-Hyprland does a little extra work to put it on screen: about 0.5% while it plays and 0.3% while it sleeps. While it runs, that is lost in what moving the mouse costs anyway. Its drawings stay on disk, in `~/.cache/cutecursor`, and only those in use are in memory, so thirteen animals cost no more than one. At rest it does not look for your pointer at all: Hyprland checks a dozen times a second, which costs next to nothing, and wakes it when something moves.
+Hyprland does a little extra work to put it on screen: about 0.5% while it plays and 0.3% while it sleeps. While it runs, that is lost in what moving the mouse costs anyway. Its drawings stay on disk, in `~/.cache/omarchy-cutecursor`, and only those in use are in memory, so thirteen animals cost no more than one. At rest it does not look for your pointer at all: Hyprland checks a dozen times a second, which costs next to nothing, and wakes it when something moves.
 
 ## What it touches
 
@@ -108,18 +108,18 @@ And this is all it changes:
 |---|---|
 | A few hooks inside the running Hyprland, for clicks, movement, workspaces and fullscreen. No configuration file is edited | While your pet is out |
 | The pointer theme, for the laser dot, or whether the pointer shows, for "Only the pet" | While your pet is out |
-| `~/.local/state/cutecursor`, which remembers the pointer you had | While the laser dot is there |
+| `cutecursor-….pointer` and `cutecursor-….lock` in `$XDG_RUNTIME_DIR`, one of each per running Hyprland, to remember the pointer you had | The first while the laser dot is there, the other, which is empty, until you log out |
 | `~/.local/share/icons/CuteCursor`, the laser dot, 80 KB | Until you delete it |
-| `~/.cache/cutecursor`, the compiled pet and its drawings: 4 MB, or up to 19 MB for a large pet, times the square of your display scale | Until you delete it; it is made again when needed |
+| `~/.cache/omarchy-cutecursor`, the compiled pet and its drawings: 4 MB, or up to 19 MB for a large pet, times the square of your display scale | Until you delete it; it is made again when needed |
 | Its settings, in Omarchy's `shell.json` | Until you remove the plugin |
 
-In those folders it only trusts files of its own. It writes nothing through a link it finds there, nor into a folder that isn't yours, and before every start it checks that the compiled pet is still the one that was built.
+It only makes new things, where there is nothing yet. Should there be a folder or file by one of those names already, it is used if it is certain to be CuteCursor's own, and otherwise left exactly as it is: nothing in it is changed or deleted. Nor does it use a place where others can write, or one below it. What it starts is the very file that it checked to be the pet that was built.
 
 What it changes while it is out it puts back however it ends, also when it crashes, or the shell does, or you remove the plugin. Should even that fail, its hooks notice within 5 seconds that it is gone, and remove themselves.
 
 ## How it works
 
-`Service.qml` starts and stops the pet and passes on the settings, which `Settings.js` keeps sensible. `BarWidget.qml` is the icon in the bar and the card with settings. `Coats.js` has the colors: every animal is drawn once, in placeholder colors, and `dye.sh` swaps those for a coat and turns the result into pixels. `pointer.sh` puts the laser dot on, and gives you back the pointer you had. `own.sh` keeps the scripts to files of their own.
+`Service.qml` starts and stops the pet and passes on the settings, which `Settings.js` keeps sensible. `BarWidget.qml` is the icon in the bar and the card with settings. `Coats.js` has the colors: every animal is drawn once, in placeholder colors, and `dye.sh` swaps those for a coat and turns the result into pixels. `pointer.sh` puts the laser dot on, and gives you back the pointer you had. `own.sh` has the rules that keep the scripts to files of their own, and `tests/own.sh` holds them to it.
 
 `native/` is the pet itself, in C. `build.sh` compiles it on your machine, once per version.
 
@@ -147,7 +147,7 @@ What it changes while it is out it puts back however it ends, also when it crash
 
 After changing how something looks, run `tools/draw.py`. It needs only Python.
 
-Before you share it, run the tests. They check the pet's behavior, thousands of random lives included, its parts with memory checkers on, the hooks against a stand-in for Hyprland, the scripts, the settings and the translations, and that the finished drawings match their source. It takes less than half a minute, and needs `node` and `lua`:
+Before you share it, run the tests. They check the pet's behavior, thousands of random lives included, its parts with memory checkers on, the hooks against a stand-in for Hyprland, the scripts, the settings and the translations, and that the finished drawings match their source. It takes about half a minute, and needs `node` and `lua`:
 
 ```bash
 tests/run

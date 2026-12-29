@@ -7,7 +7,6 @@ puts the theme in place.
 """
 
 import os
-import shutil
 import struct
 import subprocess
 
@@ -67,8 +66,7 @@ def cursor(shape):
 
 
 def main():
-    shutil.rmtree(OUT, ignore_errors=True)
-    os.makedirs(OUT)
+    os.makedirs(OUT, exist_ok=True)
     with open(f"{OUT}/index.theme", "w") as theme:
         theme.write(THEME)
     for name, shape in SHAPES.items():
