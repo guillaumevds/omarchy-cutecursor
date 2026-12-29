@@ -45,6 +45,21 @@ Item {
     shell.updateEntryInline(pluginId, entry)
   }
 
+  // ------------------------------------------------------------- running programs
+
+  // The end of what a program says, however much that is: it is cut as it comes in, so
+  // the shell never holds more.
+  component Words: SplitParser {
+    property int most: 1000
+    property string text: ""
+    splitMarker: ""
+    onRead: function(more) { text = (text + more.slice(-most)).slice(-most) }
+  }
+
+  // Ends a program, and all that it started, if it isn't done after so many seconds.
+  function within(seconds, command) { return ["timeout", "-k", "5", String(seconds)].concat(command) }
+  function why(code, words) { return code === 124 || code === 137 ? "it took too long. " + words : words }
+
   // ------------------------------------------------------------- letting it out
 
   readonly property bool wanted: ready && settings.awake
@@ -63,6 +78,8 @@ Item {
 
   onWantedChanged: {
     problem = ""
+    falls = 0
+    comeBack.stop()
     if (wanted) build()
     else if (pet.running) {
       pet.dismissed = true
@@ -77,10 +94,11 @@ Item {
 
   Process {
     id: builder
-    command: [root.here + "/native/build.sh"]
-    stderr: StdioCollector { id: complaints }
+    command: root.within(120, [root.here + "/native/build.sh"])
+    onStarted: complaints.text = ""
+    stderr: Words { id: complaints }
     onExited: function(code) {
-      if (code !== 0) root.fail("could not build it: " + complaints.text)
+      if (code !== 0) root.fail("could not build it: " + root.why(code, complaints.text))
       else if (root.wanted) pet.running = true
     }
   }
@@ -88,11 +106,12 @@ Item {
   Process {
     id: pet
     property bool dismissed: false
-    property string lastWords: ""
     command: [root.here + "/native/build.sh", "start", root.here]
     stdinEnabled: true
     onStarted: {
-      lastWords = ""
+      lastWords.text = ""
+      root.remarks = 0
+      steady.restart()
       root.tell("pointer " + root.settings.pointer)
       root.tell("volume " + root.loudness)
       root.tell("voice " + root.settings.animal)
@@ -101,27 +120,33 @@ Item {
     }
     onRunningChanged: {
       if (running) return
+      steady.stop()
       // Called back while on its way in? Should it have fallen over, it gets up again,
-      // but not in a frantic loop.
+      // but a little later each time, and not forever.
       if (root.wanted && dismissed) root.build()
-      else if (root.wanted) {
-        root.fail("it stopped, and will be back in a moment. " + lastWords)
+      else if (root.wanted && root.falls < 5) {
+        comeBack.interval = 10000 * Math.pow(2, root.falls++)
         comeBack.restart()
-      }
+        root.fail("it stopped, and will be back in a moment. " + lastWords.text)
+      } else if (root.wanted) root.fail("it keeps stopping. Call it in and let it out to try again. " + lastWords.text)
       dismissed = false
     }
-    stderr: SplitParser {
-      onRead: function(line) {
-        pet.lastWords = line
-        console.warn("CuteCursor:", line)
-      }
+    stderr: Words {
+      id: lastWords
+      onRead: function(more) { if (root.remarks++ < 20) console.warn("CuteCursor:", more.slice(-most).trim()) }
     }
   }
 
+  property int remarks: 0  // of this one, in the log
+  property int falls: 0  // in a row
   Timer {
     id: comeBack
-    interval: 10000
     onTriggered: if (root.wanted) root.build()
+  }
+  Timer {
+    id: steady  // on its feet for a minute, it starts with a clean slate
+    interval: 60000
+    onTriggered: root.falls = 0
   }
 
   function fail(why) {
@@ -161,7 +186,7 @@ Item {
     if (painter.running) { painter.again = true; return }
     painter.size = settings.size
     painter.cell = cell
-    painter.command = [here + "/dye.sh"].concat(look.split(" "))
+    painter.command = within(60, [here + "/dye.sh"].concat(look.split(" ")))
     painter.running = true
   }
 
@@ -170,15 +195,16 @@ Item {
     property int size: 0
     property int cell: 0
     property bool again: false  // the look changed in the meantime
-    stdout: StdioCollector { id: sheet }
-    stderr: StdioCollector { id: spills }
+    onStarted: sheet.text = spills.text = ""
+    stdout: Words { id: sheet; most: 4500 }  // a path and then some
+    stderr: Words { id: spills }
     onExited: function(code) {
       if (again) {
         again = false
         Qt.callLater(root.draw)
-      } else if (code !== 0) root.fail("could not draw it: " + spills.text)
+      } else if (code !== 0 || !/^\/[^\n]+\.bgra$/.test(sheet.text) || sheet.text.length >= sheet.most) root.fail("could not draw it: " + root.why(code, spills.text))
       else {
-        root.problem = ""
+        if (pet.running) root.problem = ""
         root.tell("look " + size + " " + cell + " " + sheet.text)
       }
     }

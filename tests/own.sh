@@ -6,13 +6,13 @@
 #   tests/own.sh <part>    one part: see below
 set -euo pipefail
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
-parts=(folders files places program tidiness)
+parts=(folders files places program tidiness limits)
 if ((!$#)); then
   for part in "${parts[@]}"; do "$0" "$part" & running+=("$!"); done
   for process in "${running[@]}"; do wait "$process" || failed=1; done
   exit "${failed:-0}"
 fi
-work=$(mktemp -d)
+work=$(mktemp -d -p "$XDG_RUNTIME_DIR")  # as /tmp is no place for a pet
 trap 'kill $(jobs -p) 2>/dev/null || true; chmod -R u+rwX "$work"; rm -r "${work:?}"' EXIT
 mkdir "$work/bin"
 cat >"$work/bin/hyprctl" <<'END'
@@ -49,7 +49,7 @@ picture() { (cd "$work" && find "$@" -printf '%p %y %m %i %l' \( -type d -printf
 build() { "$root/native/build.sh"; }
 start() { "$root/native/build.sh" start; }
 dye() { "$root/dye.sh" cat 24 010102=ff0000; }
-pointer() { bash -c "$(cat "$root/own.sh" "$root/pointer.sh")" pointer.sh "$1" "$root" 1; }
+pointer() { bash -c "$(cat "$root/own.sh" "$root/pointer.sh")" pointer.sh "$1" "$root" "${2:-1}"; }
 
 refuses() {  # <what> <command...>: that it stops, says why, and leaves everything as it is
   local what=$1 before
@@ -137,7 +137,7 @@ places() {
   build
   mv "$HOME/.cache" "$work/built"
   for open in "$work/home" "$work/home/.cache" "$work/home/.local/share" "$work/home/.local/share/icons" "$work/run"; do
-    for mode in 777 775 757; do
+    for mode in 777 775 757 1777; do
       fresh
       mkdir -p "$HOME/.local/share/icons"
       cp -a "$work/built" "$HOME/.cache"
@@ -154,8 +154,9 @@ places() {
   chmod 777 "$work/open"
   ln -s "$work/open/deep/cache" "$HOME/.cache"
   for what in build start dye; do refuses "a link to an open place" bash -c "$what"; done
-  chmod 1777 "$work/open"  # but like this, others can't touch what is yours
-  build || fail "it does not build in a place like /tmp"
+  XDG_CACHE_HOME=/tmp refuses "a place for everyone" bash -c build
+  chmod 755 "$work/open"  # but it does no harm by itself
+  build || fail "it does not build behind a link"
   cat >"$work/bin/stat" <<'END'
 #!/bin/bash
 if [[ ${*: -1} == "$HOME" ]]; then echo "12345 755"; else exec /usr/bin/stat "$@"; fi
@@ -213,12 +214,26 @@ tidiness() {
   build
   old=$(ls "$cache"/cutecursor-*[0-9a-f])
   first=$(dye)
-  touch "$cache/cutecursor-0123456789abcdef" "$cache/cutecursor-0123456789abcdef.sum" "$cache/pet-mine.bgra" "$cache/cutecursor-notes" "$cache/drawing.notes.txt"
+  mine=(cutecursor-0123456789abcdef cutecursor-0123456789abcdef.sum cutecursor-notes pet-mine.bgra pet-mine.bgra.sum drawing.abcdef building.abcdef/thesis)
+  for name in "${mine[@]}"; do
+    mkdir -p "$(dirname "$cache/$name")"
+    echo "dear to me" >"$cache/$name"
+  done
+  find "$cache" -mindepth 1 -exec touch -d "3 days ago" {} +
+  cp "$old" "$cache/cutecursor-aaaaaaaaaaaaaaaa"  # an older version
+  cp "$old.sum" "$cache/cutecursor-aaaaaaaaaaaaaaaa.sum"
+  cp "$first" "$cache/pet-bbbbbbbbbbbbbbbb.bgra"  # and an older look, that somebody wrote in
+  cp "$first.sum" "$cache/pet-bbbbbbbbbbbbbbbb.bgra.sum"
+  echo "dear to me" >>"$cache/pet-bbbbbbbbbbbbbbbb.bgra"
   rm "$old"
   build
   second=$("$root/dye.sh" cat 24 010102=00ff00)
-  [[ -x $old && -s $second && ! -e $first && ! -e $cache/cutecursor-0123456789abcdef && ! -e $cache/cutecursor-0123456789abcdef.sum ]] || fail "left: $(ls "$cache")"
-  [[ -e $cache/pet-mine.bgra && -e $cache/cutecursor-notes && -e $cache/drawing.notes.txt ]] || fail "it tidied up too much: $(ls "$cache")"
+  [[ -x $old && -s $second && ! -e $first && ! -e $first.sum && ! -e $cache/cutecursor-aaaaaaaaaaaaaaaa ]] || fail "left: $(ls "$cache")"
+  for name in "${mine[@]}"; do [[ $(<"$cache/$name") == "dear to me" ]] || fail "it tidied up $name"; done
+  [[ $(tail -n 1 "$cache/pet-bbbbbbbbbbbbbbbb.bgra" | tail -c 11) == "dear to me" ]] || fail "it tidied up a drawing that was changed"
+  good=$(sha256sum <"$second")
+  truncate -s 1000 "$second"
+  [[ $("$root/dye.sh" cat 24 010102=00ff00) == "$second" && $(sha256sum <"$second") == "$good" ]] || fail "it keeps half a drawing"
   [[ $(stat -c %a "$cache") == 700 ]] || fail "others can get at the cache"
   pointer laser
   [[ $(<"$SHOWN") == "setcursor CuteCursor "* ]] || fail "no dot"
@@ -228,6 +243,34 @@ tidiness() {
   [[ $(picture home) == "$before" ]] || fail "it changed a theme that is there"
   pointer restore
   [[ $(picture home) == "$before" && ! -e $remembered ]] || fail "it left $(ls -A "$XDG_RUNTIME_DIR")"
+}
+
+limits() {
+  echo "is not held up by something huge, nor by half a file"
+  fresh
+  build
+  pointer laser
+  rm "$SHOWN"
+  binary=$(ls "$cache"/cutecursor-*[0-9a-f])
+  cp "$remembered" "$work/whole"
+  huge() {  # <file> <command>: 20 GB, all holes, so it takes no room
+    truncate -s 20G "$1"
+    if (ulimit -v 200000; timeout 5 bash -c "$2" >"$work/said" 2>&1); then fail "with a huge $1, $2 went on"; fi
+    grep -qE "left alone|not the pet" "$work/said" || fail "with a huge $1, $2 says $(<"$work/said")"
+    [[ $(stat -c %s "$1") == 21474836480 ]] || fail "$2 changed a huge $1"
+    : >"$1"
+  }
+  huge "$binary.sum" start
+  huge "$cache/CACHEDIR.TAG" start
+  huge "$remembered" "pointer laser"
+  title=$(head -n 1 "$work/whole")
+  for content in "" "$title" "$title\nMine\n24\n" "$title\n\n24\n1\n" "$title\nMine\nbig\n1\n" "$title\nMine\n24\n1\nand more\n" "$title\nMi\tne\n24\n1\n" "Another title\nMine\n24\n1\n"; do
+    printf "%b" "$content" >"$remembered"
+    refuses "half a file" bash -c "pointer laser"
+    before=$(picture home run)
+    pointer restore
+    [[ $(picture home run) == "$before" && ! -e $SHOWN ]] || fail "it restores half a file"
+  done
 }
 
 [[ " ${parts[*]} " == *" $1 "* ]] || fail "there is no $1; there is ${parts[*]}"

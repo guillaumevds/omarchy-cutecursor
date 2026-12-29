@@ -122,7 +122,8 @@ static pid_t set_dot(bool wanted, pid_t whose) {
   if (!pointer_script[0]) return 0;
   snprintf(pid, sizeof pid, "%d", whose);
   run_wait(swapping);
-  swapping = run((const char *const[]){ "bash", "-c", pointer_script, "pointer.sh", wanted ? "laser" : "restore", folder, pid, NULL });
+  // It has some patience with a desktop that is stuck, but we don't wait for it forever.
+  swapping = run((const char *const[]){ "timeout", "-k", "5", "150", "bash", "-c", pointer_script, "pointer.sh", wanted ? "laser" : "restore", folder, pid, NULL });
   return swapping;
 }
 

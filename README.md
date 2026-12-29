@@ -147,7 +147,7 @@ What it changes while it is out it puts back however it ends, also when it crash
 
 After changing how something looks, run `tools/draw.py`. It needs only Python.
 
-Before you share it, run the tests. They check the pet's behavior, thousands of random lives included, its parts with memory checkers on, the hooks against a stand-in for Hyprland, the scripts, the settings and the translations, and that the finished drawings match their source. It takes about half a minute, and needs `node` and `lua`:
+Before you share it, run the tests. They check the pet's behavior, thousands of random lives included, its parts with memory checkers on, the hooks against a stand-in for Hyprland, the scripts, the settings and the translations, and that the finished drawings match their source. It takes less than a minute, and needs `node` and `lua`:
 
 ```bash
 tests/run

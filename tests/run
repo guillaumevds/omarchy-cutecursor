@@ -56,7 +56,7 @@ build() {  # the way it is built on your machine, and once is enough
   again() {
     XDG_CACHE_HOME=$work native/build.sh &>"$work/complaints" || fail "it does not build with $1: $(<"$work/complaints")"
     [[ ! -s $work/complaints ]] || fail "it builds, but: $(<"$work/complaints")"
-    [[ $(ls -A "$cache") == CACHEDIR.TAG$'\n'cutecursor-*$'\n'cutecursor-*.sum ]] || fail "it left something behind: $(ls -A "$cache")"
+    [[ $(ls -A "$cache") == CACHEDIR.TAG$'\n'cutecursor-*[0-9a-f]$'\n'cutecursor-*.sum ]] || fail "it left something behind: $(ls -A "$cache")"
     [[ $(stat -c %a "$cache") == 700 ]] || fail "others can get at it"
   }
   again "nothing there"
@@ -89,7 +89,7 @@ looks() {  # that every animal can be drawn, and has a face and a voice
   done
   local sheet
   sheet=$(XDG_CACHE_HOME=$work/cat ./dye.sh cat 24 010102=ff0000)
-  [[ $(ls "$work/cat/omarchy-cutecursor") == CACHEDIR.TAG$'\n'"$(basename "$sheet")" ]] || fail "dye.sh keeps older drawings"
+  [[ $(ls "$work/cat/omarchy-cutecursor") == CACHEDIR.TAG$'\n'"$(basename "$sheet")"$'\n'"$(basename "$sheet").sum" ]] || fail "dye.sh keeps older drawings"
   echo "dear to me" >"$work/precious"
   ln -sf "$work/precious" "$sheet"
   XDG_CACHE_HOME=$work/cat ./dye.sh cat 24 010102=ff0000 >/dev/null
@@ -133,7 +133,7 @@ manifest() { omarchy plugin validate .; }
 
 # ------------------------------------------------------------------
 
-work=$(mktemp -d)
+work=$(mktemp -d -p "$XDG_RUNTIME_DIR")
 trap 'rm -r "${work:?}"' EXIT
 if (($#)); then
   [[ " ${parts[*]} " == *" $1 "* ]] || fail "there is no $1; there is ${parts[*]}"

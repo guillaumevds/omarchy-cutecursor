@@ -44,5 +44,5 @@ void voice_speak(bool tired, double now) {
   }
   if (!find_sound(file, sizeof file, name)) return;
   snprintf(loudness, sizeof loudness, "%.2f", volume);
-  speaking = run((const char *const[]){ "pw-play", "--volume", loudness, file, NULL });
+  speaking = run((const char *const[]){ "timeout", "10", "pw-play", "--volume", loudness, file, NULL });
 }

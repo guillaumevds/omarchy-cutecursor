@@ -2,7 +2,7 @@
 # pointer.sh, with stand-ins for Hyprland and the desktop settings: tests/pointer.sh
 set -euo pipefail
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
-work=$(mktemp -d)
+work=$(mktemp -d -p "$XDG_RUNTIME_DIR")
 mkdir "$work/bin" "$work/desk"
 export PATH="$work/bin:$PATH" DESK="$work/desk" HOME="$work/home" XDG_RUNTIME_DIR="$work" HYPRLAND_INSTANCE_SIGNATURE=one
 unset XDG_DATA_HOME XDG_STATE_HOME HYPRCURSOR_THEME XCURSOR_THEME HYPRCURSOR_SIZE XCURSOR_SIZE
@@ -15,6 +15,7 @@ cat >"$work/bin/hyprctl" <<'END'
 sleep 0.02
 [[ -e $DESK/hyprland ]] || exit 3
 if [[ -s $DESK/stuck ]]; then sed -i 1d "$DESK/stuck"; exit 6; fi
+[[ ! -e $DESK/silent ]] || exec sleep 60
 case $1 in
 getoption) echo "bool: $(<"$DESK/synced")"; echo "set: true" ;;
 setcursor)
@@ -25,9 +26,10 @@ esac
 END
 cat >"$work/bin/gsettings" <<'END'
 #!/bin/bash
+[[ ! -e $DESK/silent && ! -e $DESK/mute ]] || exec sleep 60
 size=$(sed 's/.* //' "$DESK/settings") theme=$(sed 's/ [^ ]*$//' "$DESK/settings")
 case "$1 $3" in
-"get cursor-theme") echo "'$theme'" ;;
+"get cursor-theme") if [[ $theme == *\'* ]]; then echo "\"$theme\""; else echo "'$theme'"; fi ;;
 "get cursor-size") echo "$size" ;;
 "set cursor-theme") echo "$4 $size" >"$DESK/settings" ;;
 "set cursor-size") echo "$theme $4" >"$DESK/settings" ;;
@@ -44,7 +46,8 @@ two=$!
 trap 'kill "$one" "$two" 2>/dev/null || true; rm -r "${work:?}"' EXIT
 
 desk() { touch "$DESK/hyprland"; echo true >"$DESK/synced"; echo "$*" | tee "$DESK/shown" >"$DESK/settings"; }
-swap() { bash -c "$(cat "$root/own.sh" "$root/pointer.sh")" pointer.sh "$1" "$root" "${2:-$one}"; }  # the way native/main.c does
+hurry=""  # or what makes it less patient, so that we needn't be
+swap() { bash -c "$(cat "$root/own.sh" "$root/pointer.sh" | sed "$hurry")" pointer.sh "$1" "$root" "${2:-$one}"; }  # the way native/main.c does
 check() {
   [[ $2 == "$3" ]] && return
   echo "  FAILED $1: $2, not $3"
@@ -148,6 +151,39 @@ shows "still stuck, so still the dot" "CuteCursor 30"
 rm "$DESK/stuck"
 swap restore
 shows "the pointer" "Mine 30"
+
+echo "goes on without programs that never answer"
+swap laser
+hurry="s/^patience=8 /patience=0.3 /; s/8 \* patience/1/"
+touch "$DESK/silent"
+SECONDS=0
+swap laser || check "what it says of it" "$?" 6
+swap restore
+((SECONDS < 15)) || check "it waits" "$SECONDS s" "a few"
+rm "$DESK/silent"
+shows "still the dot" "CuteCursor 30"
+swap restore
+shows "the pointer" "Mine 30"
+swap laser
+touch "$DESK/mute"
+swap restore
+rm "$DESK/mute"
+shows "the pointer" "Mine 30"
+touch "$DESK/silent"
+if swap laser 2>/dev/null; then check "without knowing what you had" "it went on" "it stopped"; fi
+rm "$DESK/silent"
+shows "the pointer" "Mine 30"
+[[ ! -e $remembered ]] || check "what is left" "$(<"$remembered")" "nothing"
+exec 8>"$work/cutecursor-one.lock"
+flock 8
+if swap laser 8>&- 2>/dev/null; then check "with another that never ends" "it went on" "it stopped"; fi
+exec 8>&-
+hurry=""
+shows "the pointer" "Mine 30"
+desk "It's mine 30"
+swap laser
+swap restore
+shows "a theme with a quote in its name" "It's mine 30"
 
 echo "takes turns"
 desk "Mine 24"
