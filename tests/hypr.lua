@@ -1,5 +1,5 @@
 -- Runs native/hypr.lua against a stand-in for Hyprland: lua tests/hypr.lua
-local said, bound, listening, timers, settings, pointer, workspace, process
+local said, bound, listening, timers, rules, settings, pointer, workspace, process, refused
 
 local function count(list)
   local n = 0
@@ -8,7 +8,7 @@ local function count(list)
 end
 
 local function start()
-  said, bound, listening, timers, settings = {}, {}, {}, {}, {}
+  said, bound, listening, timers, rules, settings, refused = {}, {}, {}, {}, {}, {}, nil
   pointer, workspace, process = { x = 10.6, y = 20 }, { has_fullscreen = false, fullscreen_mode = 0 }, "cutecursor"
   cutecursor = nil
 end
@@ -17,11 +17,18 @@ hl = {
   dsp = { event = function(data) return data end },
   dispatch = function(data) said[#said + 1] = data end,
   config = function(new) settings.invisible = new.cursor.invisible end,
+  get_config = function(key) return assert(key == "cursor.invisible") and settings.invisible or false end,
   get_cursor_pos = function() return pointer end,
   get_active_workspace = function() return workspace end,
-  layer_rule = function() end,
+  layer_rule = function()
+    local rule = { enabled = true }
+    function rule:set_enabled(enabled) self.enabled = enabled end
+    rules[#rules + 1] = rule
+    return rule
+  end,
   bind = function(keys, action, options)
     assert(options.non_consuming, "a click must still reach the window")
+    assert(keys ~= refused, "no such button")
     bound[keys] = action
     return { remove = function() bound[keys] = nil end }
   end,
@@ -38,6 +45,7 @@ hl = {
   end,
 }
 io.open = function(path)  -- /proc/<pid>/comm
+  if path == "/proc/0/comm" then return nil end  -- no pet yet
   assert(path == "/proc/42/comm", path)
   return process and { read = function() return process end, close = function() end } or nil
 end
@@ -119,11 +127,13 @@ cutecursor.off()
 check("off", settings.invisible, false)
 
 local function check_gone()
-  local running = 0
+  local running, ruling = 0, 0
   for _, timer in ipairs(timers) do if timer.enabled then running = running + 1 end end
+  for _, rule in ipairs(rules) do if rule.enabled then ruling = ruling + 1 end end
   check("binds", count(bound), 0)
   check("listeners", count(listening), 0)
   check("timers", running, 0)
+  check("rules", ruling, 0)
   check("cutecursor", cutecursor, nil)
 end
 
@@ -141,6 +151,27 @@ for _, now in ipairs({ false, "bash" }) do
   check_gone()
   check("pointer", settings.invisible, false)
 end
+
+print("keeps a pointer hidden that you hid yourself")
+start()
+settings.invisible = true
+load_hooks(true, false)
+check("hidden", settings.invisible, true)
+cutecursor.hide(true)
+cutecursor.hide(false)
+check("shown again", settings.invisible, true)
+cutecursor.hide(true)
+cutecursor.off()
+check("off", settings.invisible, true)
+check_gone()
+
+print("cleans up by itself when Hyprland refuses half of it")
+start()
+refused = "SHIFT + mouse:273"
+check("loaded", pcall(load_hooks, false, false), false)
+check("some binds", count(bound) > 0, true)
+pass()
+check_gone()
 
 print("takes over from hooks that were still there")
 start()

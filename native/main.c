@@ -107,19 +107,21 @@ static void load_pointer_script(void) {
   pointer_script[0] = 0;
 }
 
-// Swaps the arrow for the dot, or back. One at a time, so the last word counts.
-static pid_t set_dot(bool wanted) {
+// Swaps the arrow for a pet's dot, or back. One at a time, so the last word counts.
+static pid_t set_dot(bool wanted, pid_t whose) {
   static pid_t swapping;
+  char pid[12];
   if (!pointer_script[0]) return 0;
+  snprintf(pid, sizeof pid, "%d", whose);
   run_wait(swapping);
-  swapping = run((const char *const[]){ "bash", "-c", pointer_script, "pointer.sh", wanted ? "laser" : "restore", folder, NULL });
+  swapping = run((const char *const[]){ "bash", "-c", pointer_script, "pointer.sh", wanted ? "laser" : "restore", folder, pid, NULL });
   return swapping;
 }
 
 // Undoes everything a pet changed on the desktop. What isn't its own is left alone.
 static void put_back(pid_t whose) {
   hypr_lua(HOOKS_OF("off()"), whose);
-  run_wait(set_dot(false));
+  run_wait(set_dot(false, whose));
 }
 
 // ---------------------------------------------------------------- what we are told
@@ -155,7 +157,7 @@ static void command(char *line) {
     if (sscanf(value, "%d %d %n", &size, &cell, &at) == 2 && at) set_look(size, cell, value + at);
   } else if (!strcmp(line, "pointer")) {
     pet.attached = !strcmp(value, "pet");
-    set_dot(!strcmp(value, "laser"));
+    set_dot(!strcmp(value, "laser"), getpid());
   } else if (!strcmp(line, "transparency")) opacity = (unsigned)lround(256 * (1 - fmax(0, fmin(0.9, atof(value)))));
   else if (!strcmp(line, "voice")) voice_of(folder, value);
   else if (!strcmp(line, "volume")) voice_volume(atof(value));
@@ -213,7 +215,9 @@ static void loop(int events) {
   double due = now_ms();
   while (running) {
     bool told = tell_hyprland();
-    struct pollfd fds[] = { { screen_prepare(), POLLIN, 0 }, { events, POLLIN, 0 }, { STDIN_FILENO, POLLIN, 0 } };
+    int desktop = screen_prepare();
+    if (desktop < 0) return;
+    struct pollfd fds[] = { { desktop, POLLIN, 0 }, { events, POLLIN, 0 }, { STDIN_FILENO, POLLIN, 0 } };
     double left = visible() ? fmax(0, due - now_ms()) : INFINITY;
     if (!told) left = fmin(left, 500);
     struct timespec wait = { 0 };
@@ -240,6 +244,7 @@ static void loop(int events) {
 // everything back. Should the pet itself fall over, the doorman does it instead.
 // Returns in the pet alone, with the signals blocked that loop() listens for.
 static void post_doorman(void) {
+  signal(SIGCHLD, SIG_DFL);  // ignored, as it may be from the start, there would be no news of the child
   sigset_t news;
   sigemptyset(&news);
   sigaddset(&news, SIGTERM);

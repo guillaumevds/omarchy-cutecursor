@@ -29,10 +29,10 @@ if ! as_built; then
     -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now -s \
     -isystem "$work" -o "$work/cutecursor" "$here"/*.c "$work"/*.c -lwayland-client -lm
 
-  rm -f "${cache:?}"/cutecursor-*
-  find "$cache" -maxdepth 1 -name 'building.*' -mmin +60 -exec rm -r {} +  # left by a run that was cut short
   checksum "$work/cutecursor" >"$work/sum"
   mv -fT "$work/sum" "$binary.sum"
   mv -fT "$work/cutecursor" "$binary"
+  find "$cache" -maxdepth 1 -name 'cutecursor-*' ! -type d ! -name "cutecursor-$version*" -delete  # older versions
+  find "$cache" -maxdepth 1 -name 'building.*' -mmin +60 -exec rm -r {} +  # left by a run that was cut short
 fi
 printf %s "$binary"

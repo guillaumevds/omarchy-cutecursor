@@ -12,8 +12,10 @@ if cutecursor then cutecursor.off() end
 local c = {
   pid = 0,
   binds = {}, events = {},
+  switches = {},    -- the rest of what is set here: it can be switched off, but not removed
   full = false,     -- a fullscreen window has the screen
   hidden = false,   -- the pet takes the place of the pointer
+  unseen = false,   -- the pointer was hidden before that, by your own choice
   away = false,     -- the workspace changed, and the mouse hasn't moved since
   settling = 0,     -- looks at the pointer that don't count yet, see c.leave
   x = 0, y = 0,     -- where the pointer was at rest
@@ -24,9 +26,39 @@ local function say(what, x, y)
   hl.dispatch(hl.dsp.event(string.format("cutecursor %s %d %d", what, math.floor(x or 0), math.floor(y or 0))))
 end
 
-local function show_pointer(visible)
-  hl.config({ cursor = { invisible = not visible } })
+local function switch(thing)
+  c.switches[#c.switches + 1] = thing
+  return thing
 end
+
+local function show_pointer(visible)
+  hl.config({ cursor = { invisible = not visible or c.unseen } })
+end
+
+-- ------------------------------------------------------------------ going
+
+-- Comes first, so that nothing stays behind should Hyprland refuse any of the rest.
+function c.off()
+  for _, bind in ipairs(c.binds) do bind:remove() end
+  for _, event in ipairs(c.events) do event:remove() end
+  for _, thing in ipairs(c.switches) do thing:set_enabled(false) end
+  if c.hidden then show_pointer(true) end
+  cutecursor = nil
+end
+
+local function pet_is_there()
+  local process = io.open("/proc/" .. c.pid .. "/comm")
+  if not process then return false end
+  local name = process:read("l")
+  process:close()
+  return name == "cutecursor"
+end
+
+switch(hl.timer(function()
+  if not pet_is_there() then c.off() end
+end, { timeout = 5000, type = "repeat" }))
+
+switch(hl.layer_rule({ name = "cutecursor", match = { namespace = "^cutecursor$" }, no_anim = true }))
 
 -- ------------------------------------------------------------------ clicks
 
@@ -43,7 +75,7 @@ end
 
 -- ------------------------------------------------------------------ movement
 
-c.watch = hl.timer(function()
+c.watch = switch(hl.timer(function()
   local pointer = hl.get_cursor_pos()
   if not pointer then return end
   if c.settling > 0 then
@@ -54,7 +86,7 @@ c.watch = hl.timer(function()
     c.away = false
     say("move", pointer.x, pointer.y)
   end
-end, { timeout = 80, type = "repeat" })
+end, { timeout = 80, type = "repeat" }))
 c.watch:set_enabled(false)
 
 -- Called as the pet settles: from here on, tell it of movement.
@@ -78,6 +110,7 @@ end
 
 -- For "only the pet": no pointer for as long as the pet shows.
 function c.hide(hidden)
+  if hidden and not c.hidden then c.unseen = hl.get_config("cursor.invisible") == true end
   if hidden or c.hidden then show_pointer(not hidden or c.full) end
   c.hidden = hidden
 end
@@ -102,30 +135,7 @@ for _, event in ipairs({ "window.fullscreen", "window.active", "window.close", "
   on(event, check_fullscreen)
 end
 
--- ------------------------------------------------------------------ coming and going
-
-hl.layer_rule({ name = "cutecursor", match = { namespace = "^cutecursor$" }, no_anim = true })
-
-function c.off()
-  for _, bind in ipairs(c.binds) do bind:remove() end
-  for _, event in ipairs(c.events) do event:remove() end
-  c.watch:set_enabled(false)
-  c.guard:set_enabled(false)
-  if c.hidden then show_pointer(true) end
-  cutecursor = nil
-end
-
-local function pet_is_there()
-  local process = io.open("/proc/" .. c.pid .. "/comm")
-  if not process then return false end
-  local name = process:read("l")
-  process:close()
-  return name == "cutecursor"
-end
-
-c.guard = hl.timer(function()
-  if not pet_is_there() then c.off() end
-end, { timeout = 5000, type = "repeat" })
+-- ------------------------------------------------------------------ coming
 
 -- The pet calls this as soon as the file is loaded.
 return function(pid, hidden, away)

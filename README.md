@@ -108,7 +108,7 @@ And this is all it changes:
 |---|---|
 | A few hooks inside the running Hyprland, for clicks, movement, workspaces and fullscreen. No configuration file is edited | While your pet is out |
 | The pointer theme, for the laser dot, or whether the pointer shows, for "Only the pet" | While your pet is out |
-| `~/.local/state/cutecursor`, which remembers the pointer theme you had | While the laser dot is there |
+| `~/.local/state/cutecursor`, which remembers the pointer you had | While the laser dot is there |
 | `~/.local/share/icons/CuteCursor`, the laser dot, 80 KB | Until you delete it |
 | `~/.cache/cutecursor`, the compiled pet and its drawings: 4 MB, or up to 19 MB for a large pet, times the square of your display scale | Until you delete it; it is made again when needed |
 | Its settings, in Omarchy's `shell.json` | Until you remove the plugin |

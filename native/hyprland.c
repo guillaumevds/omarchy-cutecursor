@@ -39,7 +39,7 @@ static bool request(const char *what, char *reply, size_t size) {
   ssize_t length = (ssize_t)strlen(what), n = -1;
   if (write(fd, what, (size_t)length) == length) n = read(fd, reply, size - 1);
   close(fd);
-  if (n < 0) return false;
+  if (n <= 0) return false;
   reply[n] = 0;
   return true;
 }

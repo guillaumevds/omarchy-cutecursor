@@ -169,6 +169,9 @@ static void asks_hyprland(void) {
   child = answer(listening, "cursorpos", "640, -36");
   CHECK(hypr_pointer(&x, &y) && x == 640 && y == -36, "%f, %f", x, y);
   run_wait(child);
+  child = answer(listening, "eval nothing", "");
+  CHECK(!hypr_lua("nothing"), "no answer is not an answer");
+  run_wait(child);
   CHECK(!hypr_lua("stuck"), "an answer, from nobody");  // it connects, but nobody reads
 
   close(listening);

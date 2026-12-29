@@ -285,7 +285,7 @@ void screen_close(void) {
 }
 
 int screen_prepare(void) {
-  while (wl_display_prepare_read(display) != 0) wl_display_dispatch_pending(display);
+  while (wl_display_prepare_read(display) != 0) if (wl_display_dispatch_pending(display) < 0) return -1;
   wl_display_flush(display);
   return wl_display_get_fd(display);
 }

@@ -77,7 +77,9 @@ build_again() {  # and only used again if it is what was built
   ln -sf "$work/planted" "$binary"
   again "a link to a program"
   rm "$binary.sum"
+  touch "$work/cutecursor/cutecursor-older" "$work/cutecursor/cutecursor-older.sum"
   again "one without a checksum"
+  [[ ! -e $work/cutecursor/cutecursor-older && ! -e $work/cutecursor/cutecursor-older.sum ]] || fail "it keeps older versions"
   [[ $(<"$work/planted") == "#!/bin/sh" ]] || fail "it wrote through a link"
   mkdir "$work/elsewhere"
   mkdir "$work/home"
@@ -103,10 +105,16 @@ looks() {  # that every animal can be drawn, and has a face and a voice
   done
   local sheet
   sheet=$(XDG_CACHE_HOME=$work/cat ./dye.sh cat 24 010102=ff0000)
+  [[ $(ls "$work/cat/cutecursor") == "$(basename "$sheet")" ]] || fail "dye.sh keeps older drawings"
   echo "dear to me" >"$work/precious"
   ln -sf "$work/precious" "$sheet"
   XDG_CACHE_HOME=$work/cat ./dye.sh cat 24 010102=ff0000 >/dev/null
   [[ ! -L $sheet && $(stat -c %s "$sheet") == "$bytes" && $(<"$work/precious") == "dear to me" ]] || fail "dye.sh uses a link"
+  # A color that happens to be the placeholder of another part stays what it is.
+  ! cmp -s "$(XDG_CACHE_HOME=$work/one ./dye.sh cat 24 010101=010102 010102=ff0000)" \
+    "$(XDG_CACHE_HOME=$work/two ./dye.sh cat 24 010101=ff0000 010102=ff0000)" || fail "dye.sh mixes up colors"
+  mkdir "$work/100% o'dd \"d[1]:x"
+  sheet=$(XDG_CACHE_HOME="$work/100% o'dd \"d[1]:x" ./dye.sh cat 24 010102=ff0000) && [[ -s $sheet ]] || fail "dye.sh cannot take an odd folder"
   for wrong in "dragon 24" "../cat 24" "cat 24x" "cat 24 010102=red" "cat 24 010102=ff0000;d"; do
     # shellcheck disable=SC2086
     ! XDG_CACHE_HOME=$work ./dye.sh $wrong 2>/dev/null || fail "dye.sh takes $wrong"

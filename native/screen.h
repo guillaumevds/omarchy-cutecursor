@@ -10,7 +10,7 @@ bool screen_open(void);   // false, with a word on stderr, if this desktop won't
 void screen_close(void);
 
 // Around waiting for something to happen: prepare, poll the file descriptor, and
-// say whether it has something to read. False once the desktop is gone.
+// say whether it has something to read. -1 and false once the desktop is gone.
 int screen_prepare(void);
 bool screen_read(bool arrived);
 

@@ -22,8 +22,9 @@ animal=${1:-} pixels=${2:-}
 swaps=""
 for swap in "${@:3}"; do
   [[ $swap =~ ^([0-9a-f]{6})=([0-9a-f]{6})$ ]] || fail "not two colors: $swap"
-  swaps+="s/#${BASH_REMATCH[1]}/#${BASH_REMATCH[2]}/g;"
+  swaps+="s/#${BASH_REMATCH[1]}/#=${BASH_REMATCH[2]}/g;"  # marked, so that no later swap takes it for its own
 done
+swaps+="s/#=/#/g"
 
 drawings="$here/assets/$animal.svg.xz"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/cutecursor"
@@ -39,8 +40,8 @@ if ! { own_file "$sheet" && [[ -s $sheet ]]; }; then
   # Wayland wants see-through pixels already darkened: the animal over black, with its own alpha.
   xz -dc "$drawings" | sed "$swaps" | rsvg-convert -w $((pixels * columns)) |
     magick png:- \( +clone -background black -alpha remove \) +swap -compose copy-alpha -composite \
-      -crop "${pixels}x$pixels" +repage -depth 8 bgra:"$new"
-  rm -f "${cache:?}"/pet-*.bgra
+      -crop "${pixels}x$pixels" +repage -depth 8 bgra:- >"$new"
   mv -fT "$new" "$sheet"
+  find "$cache" -maxdepth 1 -name 'pet-*.bgra' ! -type d ! -name "pet-$look.bgra" -delete
 fi
 printf %s "$sheet"
